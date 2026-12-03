@@ -47,6 +47,8 @@ def clean(d):
             "progress": num(p.get("progress"), 0, 100), "remaining_min": num(p.get("remaining_min"), 0, 9999),
             "layer": num(p.get("layer"), 0, 99999), "total_layers": num(p.get("total_layers"), 0, 99999),
             "stage": s(p.get("stage"), 40),
+            # only on prints over the 4-hour rule; the long-print alert flow reads these
+            "long_min": num(p.get("long_min"), 1, 9999), "long_since": iso(p.get("long_since")),
         })
         if isinstance(p.get("filaments"), list):
             o["filaments"] = [{"color": hexc(f.get("color")) or "#d8dcd9", "type": s(f.get("type"), 12) or "",
