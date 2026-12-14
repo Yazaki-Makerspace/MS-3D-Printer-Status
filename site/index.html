@@ -103,6 +103,15 @@
   .s-offline .chip, .s-unknown .chip { color: var(--ink-500); }
   .s-offline .fil, .s-unknown .fil { opacity: .4; }
 
+  /* over the 4-hour rule: a print over 4 h started Mon-Fri 8 AM-4 PM (long_min in the feed, set by the collector).
+     Red/white flash: flash() toggles body.flash once a second, on the clock, so every card and the count
+     swap together and a re-render does not restart it. One swap a second is well under 3 flashes a second.
+     A hard swap, never a fade: mid-fade the text and the card are the same pink. Stale board: red only. */
+  .long { background: var(--red); color: var(--white); }
+  body.flash:not(.stale) .long { background: var(--white); color: var(--red); }
+  .card.long .chip, .card.long .model, .card.long .say2, .card.long .fil span { color: inherit; }
+  .foot .note.rule { color: var(--red); }
+
   /* ---------- footer ---------- */
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 3rem; font: 700 1.9rem/1.2 var(--body); color: var(--ink-700); }
   .foot .note { font-weight: 800; color: var(--ink); text-align: right; }
@@ -144,6 +153,7 @@
       <div class="count printing"><b id="nPrinting">0</b><span>Printing</span></div>
       <div class="count done" id="cDone" hidden><b id="nDone">0</b><span>Done</span></div>
       <div class="count attention" id="cAtt" hidden><b id="nAtt">0</b><span>Need a look</span></div>
+      <div class="count long" id="cLong" hidden><b id="nLong">0</b><span>Over 4 h</span></div>
     </div>
     <div class="clock" id="clock"></div>
   </header>
@@ -165,6 +175,8 @@
   var GIVE_UP_H = 6;                                          // older than this: hide the cards entirely
   var LEVELS = ["Fundamentals", "Intermediate", "Advanced"];
   var DEFAULT_NOTE = "Done printing? Clear the plate for the next maker.";
+  // Footer while a print breaks the 4-hour rule (Isaac, 2026-12-03: "wait until after 4 PM to start", never "use the H2C").
+  var LONG_NOTE = "If your print is longer than 4 hours, wait until after 4 PM to start it.";
 
   var data = null, lastGood = null;
   try { lastGood = JSON.parse(localStorage.getItem("ms-printers-last") || "null"); } catch (e) {}
@@ -252,12 +264,20 @@
       default:
         v.cls = "unknown"; v.chip = "No status"; v.big = "—"; v.word = true; v.say = "Waiting for status";
     }
+    // Over the 4-hour rule. The collector decides (start time, weekday, H2C exempt); the page only shows it.
+    // The flag stays until the print ends, so the card keeps flashing after 4 PM for a print started earlier.
+    // Line 2 keeps the "Done about…" time, so makers still see when the printer is free.
+    if (p.long_min && (s === "printing" || s === "paused" || s === "preparing")) {
+      v.long = true; v.chip = "Over 4 h";
+      v.say = fmtDur(p.long_min) + " print";
+      if (s === "paused") v.say2 = "Paused";
+    }
     return v;
   }
 
   function card(p, now) {
     var v = view(p, now);
-    var c = el("article", "card s-" + v.cls);
+    var c = el("article", "card s-" + v.cls + (v.long ? " long" : ""));
     var r1 = el("div", "row1"); r1.appendChild(el("span", "chip", v.chip));
     var fil = (p.filaments || []).slice(0, 5);
     if (fil.length) {
@@ -273,7 +293,7 @@
     if (v.say) c.appendChild(el("div", "say", v.say));
     if (v.say2) c.appendChild(el("div", "say2", v.say2));
     if (v.bar != null) { var b = el("div", "bar"), i = el("i"); i.style.width = Math.max(2, Math.min(100, v.bar)) + "%"; b.appendChild(i); c.appendChild(b); }
-    return { node: c, cls: v.cls };
+    return { node: c, cls: v.cls, long: !!v.long };
   }
 
   function render() {
@@ -309,8 +329,7 @@
     var portrait = window.matchMedia("(orientation: portrait)").matches;
     var maxCols = Math.min(portrait ? 3 : 7, Math.max.apply(null, names.map(function (n) { return groups[n].length; })));
     var main = $("groups"); main.innerHTML = "";
-    var counts = { free: 0, printing: 0, done: 0, attention: 0 };
-    names.forEach(function (n) {
+    var counts = { free: 0, printing: 0, done: 0, attention: 0, long: 0 };    names.forEach(function (n) {
       var list = groups[n].sort(function (a, b) { return natural(a.name, b.name); });
       var g = el("section", "group"), lab = el("div", "glabel"), cards = el("div", "cards");
       var lines = Math.ceil(list.length / maxCols);
@@ -324,6 +343,7 @@
         if (c.cls === "printing" || c.cls === "preparing" || c.cls === "paused") counts.printing++;
         if (c.cls === "done" || c.cls === "stopped") counts.done++;
         if (c.cls === "attention") counts.attention++;
+        if (c.long) counts.long++;
       });
       counts.free += free;
       var models = []; list.forEach(function (p) { if (p.model && models.indexOf(p.model) < 0) models.push(p.model); });
@@ -335,13 +355,15 @@
     $("nFree").textContent = counts.free; $("nPrinting").textContent = counts.printing;
     $("nDone").textContent = counts.done; $("cDone").hidden = !counts.done;
     $("nAtt").textContent = counts.attention; $("cAtt").hidden = !counts.attention;
+    $("nLong").textContent = counts.long; $("cLong").hidden = !counts.long;
 
     $("eyebrow").textContent = stale ? "3D Lab · 1403E · Status paused" : "3D Lab · 1403E · Live";
     var st = $("status"); st.innerHTML = "";
     if (data.demo) st.appendChild(el("span", "pill demo", "Demo data"));
     if (stale) { st.appendChild(el("span", "pill paused", "Not live")); st.appendChild(document.createTextNode("Last update " + fmtTime(updated) + ". Check the printer screen.")); }
     else st.appendChild(document.createTextNode("Live from the printers · updated " + fmtTime(updated)));
-    $("note").textContent = (data.note || DEFAULT_NOTE);
+    $("note").textContent = counts.long ? LONG_NOTE : (data.note || DEFAULT_NOTE);
+    $("note").classList.toggle("rule", !!counts.long);
     fit();
   }
 
@@ -369,8 +391,15 @@
       .catch(function () { if (!data && lastGood) data = lastGood; render(); });
   }
 
+  // Over-4-hour cards and count swap red/white once a second (see the CSS). No reduced-motion switch on purpose:
+  // a TV stick that reports "reduce" would silently stop the warning.
+  function flash() {
+    document.body.classList.toggle("flash", Math.floor(Date.now() / 1000) % 2 === 1);
+    setTimeout(flash, 1005 - Date.now() % 1000);
+  }
+
   if (lastGood) { data = lastGood; }
-  render(); load();
+  render(); load(); flash();
   setInterval(load, POLL_MS);
   setInterval(render, 15000);
   window.addEventListener("resize", function () { render(); });
