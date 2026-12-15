@@ -27,7 +27,7 @@
   body { font-family: var(--body); overflow: hidden; -webkit-font-smoothing: antialiased; }
   * { box-sizing: border-box; }
 
-  .screen { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; padding: 2.6rem 4.4rem 2.2rem; gap: 2rem; }
+  .screen { position: fixed; inset: 0; display: grid; grid-template-rows: auto auto 1fr auto; padding: 2.6rem 4.4rem 2.2rem; gap: 2rem; }
   .screen::before { /* faint 3D Lab honeycomb */
     content: ""; position: absolute; inset: 0; z-index: -1; opacity: .05;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 1l26 15v30L28 61 2 46V16zM28 61v36M2 46L-24 61M54 46l26 15' fill='none' stroke='%230f1f23' stroke-width='2'/%3E%3C/svg%3E");
@@ -53,6 +53,12 @@
   .count[hidden] { display: none; }
   .clock { font: 800 5rem/1 var(--display); text-align: right; min-width: 18rem; white-space: nowrap; }
   .clock small { font-size: .45em; letter-spacing: .08em; margin-left: .5rem; }
+
+  /* ---------- month so far ---------- */
+  .month { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem 3.2rem; margin: -.5rem 0 0 .2rem; font: 800 2.2rem/1 var(--body); }
+  .month .when { font: 700 1.75rem/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-700); }
+  .month b { font: 800 3.1rem/1 var(--display); color: var(--green); letter-spacing: .02em; margin-right: .3rem; }
+  .month:empty { margin: 0; } .month:empty + main { margin-top: -2rem; } /* no totals: take back the row gap */
 
   /* ---------- groups ---------- */
   main { display: flex; flex-direction: column; gap: 1.8rem; min-height: 0; }
@@ -120,14 +126,14 @@
   .pill.paused { background: var(--red); color: var(--white); }
 
   /* stale: keep the picture but make it clearly not live */
-  body.stale .card, body.stale .count, body.stale .glabel em { filter: grayscale(1); opacity: .45; }
+  body.stale .card, body.stale .month, body.stale .count, body.stale .glabel em { filter: grayscale(1); opacity: .45; }
   body.stale .top { border-bottom-color: var(--ink-200); }
   body.stale .eyebrow .dot { background: var(--red); animation: none; }
 
   .empty { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; gap: 1.6rem; text-align: center; }
   .empty b { font: 800 5.6rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
   .empty span { font: 700 2.4rem/1.3 var(--body); color: var(--ink-700); }
-  body.nodata main { visibility: hidden; }
+  body.nodata main, body.nodata .month { visibility: hidden; }
   body.nodata .empty { display: flex; }
   body.nodata .counts { visibility: hidden; }
 
@@ -157,6 +163,7 @@
     </div>
     <div class="clock" id="clock"></div>
   </header>
+  <div class="month" id="month"></div>
   <main id="groups"></main>
   <footer class="foot">
     <div id="status">Connecting to the printers…</div>
@@ -296,6 +303,17 @@
     return { node: c, cls: v.cls, long: !!v.long };
   }
 
+  // "December so far": lab totals from the collector. Nothing shows if the feed has none.
+  function month(m) {
+    var box = $("month"); box.innerHTML = "";
+    if (!m || !/^\d{4}-\d\d$/.test(m.month) || typeof m.hours !== "number" || typeof m.grams !== "number") return;
+    var d = new Date(+m.month.slice(0, 4), +m.month.slice(5) - 1, 1);
+    box.appendChild(el("span", "when", d.toLocaleDateString([], { month: "long" }) + " so far"));
+    [[m.hours.toLocaleString(), "printing hours"], [(m.grams / 1000).toFixed(1), "kg of filament"]].forEach(function (x) {
+      var s = el("span"); s.appendChild(el("b", null, x[0])); s.appendChild(document.createTextNode(" " + x[1])); box.appendChild(s);
+    });
+  }
+
   function render() {
     var now = new Date();
     $("clock").innerHTML = "";
@@ -318,6 +336,8 @@
       $("status").textContent = ""; $("note").textContent = "";
       return;
     }
+
+    month(data.month);
 
     // groups: class levels first, then anything else
     var groups = {};

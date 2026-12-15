@@ -14,7 +14,7 @@ Live status of the Yazaki Makerspace 3D Lab printers, made for the TV screens.
 
 ## What is public
 
-Printer name, model, class level, state, percent, minutes left, layers, a stage word, filament colors and types, and when the state began. Never file or job names, who printed, serial numbers, access codes or camera images.
+Printer name, model, class level, state, percent, minutes left, layers, a stage word, filament colors and types, when the state began, and lab totals for the month (printing hours and grams of filament). Never file or job names, who printed, serial numbers, access codes or camera images.
 
 ## Page options
 

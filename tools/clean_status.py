@@ -34,6 +34,14 @@ def drop_none(d):
     return {k: v for k, v in d.items() if v is not None}
 
 
+def month(m):
+    """Lab totals for the month: printing hours and grams of filament."""
+    if not isinstance(m, dict) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(m.get("month"))):
+        return None
+    h, g = num(m.get("hours"), 0, 99999), num(m.get("grams"), 0, 9999999)
+    return None if h is None or g is None else {"month": m["month"], "hours": h, "grams": g}
+
+
 def clean(d):
     if not isinstance(d, dict):
         d = {}
@@ -59,6 +67,7 @@ def clean(d):
         "stale_after_s": num(d.get("stale_after_s"), 30, 86400) or 1080,
         "note": s(d.get("note"), 140),
         "printers": printers,
+        "month": month(d.get("month")),
         "demo": True if d.get("demo") is True else None,
     })
     return out
