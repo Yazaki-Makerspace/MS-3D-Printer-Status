@@ -176,8 +176,14 @@
 (function () {
   "use strict";
   var params = new URLSearchParams(location.search);
-  var SRC = params.get("src") || "status.json";
-  var POLL_MS = (Number(params.get("poll")) || 30) * 1000;
+  var SRC = params.get("src");                                // read only this file (tests, the old PrintStatus)
+  // Two copies of the same data. DIRECT is a small file on the repo's live-data branch: new within minutes.
+  // BACKUP comes with the site (a Pages deploy every 10 min): used when DIRECT fails or is old. Newest wins.
+  var DIRECT = params.get("direct") || "https://raw.githubusercontent.com/Yazaki-Makerspace/MS-3D-Printer-Status/live-data/status.json";
+  var BACKUP = "status.json";
+  var BACKUP_AFTER_MIN = 12;                                  // DIRECT older than this: look at BACKUP too
+  var REST_MS = 5 * 60000;                                    // GitHub said "too many requests": leave DIRECT alone this long
+  var POLL_MS = (Number(params.get("poll")) || 60) * 1000;
   var DONE_WINDOW_MIN = Number(params.get("done")) || 60;   // a finished print shows DONE this long
   var GIVE_UP_H = 6;                                          // older than this: hide the cards entirely
   var LEVELS = ["Fundamentals", "Intermediate", "Advanced"];
@@ -399,16 +405,35 @@
     }
   }
 
+  function get(src) {
+    // one new address a minute, shared by every screen, so GitHub can answer from its cache
+    var url = src + (src.indexOf("?") < 0 ? "?" : "&") + "_=" + Math.floor(Date.now() / 60000);
+    // a network that blocks an address may never answer, so give up after 10 s
+    var tooLong = new Promise(function (_, no) { setTimeout(function () { no(new Error("no answer")); }, 10000); });
+    return Promise.race([fetch(url, { cache: "no-store" }), tooLong]).then(function (r) {
+      if (!r.ok) { var e = new Error(r.status); e.status = r.status; throw e; }
+      return r.json();
+    }).then(function (d) { var n = normalize(d); if (!n) throw new Error("bad data"); return n; });
+  }
+  function time(d) { var t = d && d.updated ? Date.parse(d.updated) : 0; return t > Date.now() + 300000 ? 0 : (t || 0); }  // a date in the future does not count
+  function take(n) {
+    if (!SRC && data && time(n) < time(data)) return;         // an old cached copy never replaces newer data
+    data = n;
+    try { localStorage.setItem("ms-printers-last", JSON.stringify(n)); } catch (e) {}
+    render();
+  }
+  function old() { return Date.now() - time(data) > BACKUP_AFTER_MIN * 60000; }
+
+  var restUntil = 0;
   function load() {
-    var url = SRC + (SRC.indexOf("?") < 0 ? "?" : "&") + "_=" + Date.now();
-    fetch(url, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) {
-        var n = normalize(d); if (!n) throw new Error("bad data");
-        data = n;
-        try { localStorage.setItem("ms-printers-last", JSON.stringify(n)); } catch (e) {}
-        render();
-      })
-      .catch(function () { if (!data && lastGood) data = lastGood; render(); });
+    if (SRC) { get(SRC).then(take).catch(render); return; }
+    var direct = Date.now() < restUntil ? Promise.reject(new Error("resting")) : get(DIRECT);
+    direct.then(take).catch(function (e) {
+      if (e.status === 429 || e.status === 403) restUntil = Date.now() + REST_MS;
+      return "failed";
+    }).then(function (r) {
+      if (r === "failed" || old()) return get(BACKUP).then(take);
+    }).catch(render);
   }
 
   // Over-4-hour cards and count swap red/white once a second (see the CSS). No reduced-motion switch on purpose:

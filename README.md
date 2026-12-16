@@ -8,9 +8,10 @@ Live status of the Yazaki Makerspace 3D Lab printers, made for the TV screens.
 
 1. The printers report to Bambu Cloud.
 2. A small collector on the Makerspace Surface kiosk reads that status (read only) every few seconds.
-3. Every 3 minutes while something changes (every 10 minutes when nothing does), it sends the status here as a `repository_dispatch` event called `update-status`.
-4. `.github/workflows/publish.yml` writes it to `status.json`, keeping only screen-safe fields (`tools/clean_status.py`), and republishes this site.
-5. The page reloads `status.json` every 30 seconds. With no update for 18 minutes it greys out. After 6 hours it says printer status is offline.
+3. Every 3 minutes while something changes (every 10 minutes when nothing does), it sends the status here in two ways:
+   - **Direct copy:** it replaces `status.json` on the `live-data` branch (one commit, one file, screen-safe fields only). No site deploy is needed.
+   - **Backup copy:** it sends a `repository_dispatch` event called `update-status`. `.github/workflows/publish.yml` writes it to the site's `status.json`, keeping only screen-safe fields (`tools/clean_status.py`), and republishes this site.
+4. The page checks the direct copy every 60 seconds. It uses the backup copy when the direct copy fails or is more than 12 minutes old. The newest data wins. With no update for 18 minutes it greys out. After 6 hours it says printer status is offline.
 
 ## What is public
 
@@ -18,7 +19,7 @@ Printer name, model, class level, state, percent, minutes left, layers, a stage 
 
 ## Page options
 
-`?poll=30` seconds between reloads · `?done=60` minutes a finished print shows as DONE · `?src=<url>` read another status.json (it also reads the older PrintStatus format).
+`?poll=60` seconds between reloads · `?done=60` minutes a finished print shows as DONE · `?src=<url>` read only this status.json (it also reads the older PrintStatus format).
 
 ## Upkeep
 
